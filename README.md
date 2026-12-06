@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/zubaer-githubapi.svg)](https://www.npmjs.com/package/zubaer-githubapi)
 [![CI](https://github.com/zubaer-ahammed/zubaer-githubapi/actions/workflows/ci.yml/badge.svg)](https://github.com/zubaer-ahammed/zubaer-githubapi/actions/workflows/ci.yml)
-[![license](https://img.shields.io/npm/l/zubaer-githubapi.svg)](./LICENSE)
+[![license](https://img.shields.io/github/license/zubaer-ahammed/zubaer-githubapi.svg)](./LICENSE)
 
 Zero-dependency portfolio helper for GitHub repos — with **Ed25519-signed secure snapshots**.
 
