@@ -1,0 +1,56 @@
+{
+  "name": "zubaer-githubapi",
+  "version": "2.0.0",
+  "description": "Zero-dependency helper that returns ready-to-render GitHub repo cards for developer portfolios.",
+  "keywords": [
+    "github",
+    "github-api",
+    "portfolio",
+    "repositories",
+    "repos",
+    "github-repos"
+  ],
+  "homepage": "https://github.com/zubaer-ahammed/zubaer-githubapi#readme",
+  "bugs": {
+    "url": "https://github.com/zubaer-ahammed/zubaer-githubapi/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zubaer-ahammed/zubaer-githubapi.git"
+  },
+  "author": "Md. Zubaer Ahammed <contact@zubaer.com> (https://zubaer.com)",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "npm run build && node --import tsx --test test/*.test.ts",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.29",
+    "tsup": "^8.5.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}
