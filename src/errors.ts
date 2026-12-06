@@ -1,3 +1,5 @@
+import { redactSecrets } from './sanitize.js';
+
 export type GitHubApiErrorCode =
   | 'USER_NOT_FOUND'
   | 'RATE_LIMITED'
@@ -16,10 +18,15 @@ export class GitHubApiError extends Error {
     message: string,
     options?: { status?: number; documentationUrl?: string; cause?: unknown },
   ) {
-    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
+    super(
+      redactSecrets(message),
+      options?.cause !== undefined ? { cause: options.cause } : undefined,
+    );
     this.name = 'GitHubApiError';
     this.code = code;
     this.status = options?.status;
-    this.documentationUrl = options?.documentationUrl;
+    this.documentationUrl = options?.documentationUrl
+      ? redactSecrets(options.documentationUrl)
+      : undefined;
   }
 }

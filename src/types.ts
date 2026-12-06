@@ -51,3 +51,44 @@ export type GitHubApiErrorBody = {
   message?: string;
   documentation_url?: string;
 };
+
+/** Repo card with HTML-sanitised string fields (safe for markup). */
+export type SafeRepoCard = RepoCard;
+
+export type SecureSnapshotOptions = GetReposOptions & {
+  /** Ed25519 private key (base64url PKCS8). Never ship this to browsers. */
+  privateKey: string;
+  /** Optional snapshot TTL from generation time. */
+  expiresInMs?: number;
+};
+
+export type SecurePortfolioSnapshot = {
+  version: 1;
+  algorithm: 'Ed25519';
+  username: string;
+  generatedAt: string;
+  expiresAt: string | null;
+  repos: SafeRepoCard[];
+  /** Base64url Ed25519 signature over the canonical snapshot payload. */
+  signature: string;
+};
+
+export type VerifySnapshotOptions = {
+  /** Override "now" for expiry checks (tests). */
+  now?: Date;
+  /** Reject snapshots older than this many milliseconds. */
+  maxAgeMs?: number;
+};
+
+export type VerifySnapshotResult =
+  | { ok: true; snapshot: SecurePortfolioSnapshot }
+  | {
+      ok: false;
+      reason:
+        | 'INVALID_SNAPSHOT'
+        | 'UNSUPPORTED_VERSION'
+        | 'MISSING_PUBLIC_KEY'
+        | 'INVALID_PUBLIC_KEY'
+        | 'INVALID_SIGNATURE'
+        | 'EXPIRED';
+    };

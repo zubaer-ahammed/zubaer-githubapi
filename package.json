@@ -1,14 +1,18 @@
 {
   "name": "zubaer-githubapi",
   "version": "2.0.0",
-  "description": "Zero-dependency helper that returns ready-to-render GitHub repo cards for developer portfolios.",
+  "description": "Zero-dependency portfolio GitHub helper with Ed25519-signed secure snapshots — no browser tokens, tamper-proof repo cards.",
   "keywords": [
     "github",
     "github-api",
     "portfolio",
     "repositories",
     "repos",
-    "github-repos"
+    "github-repos",
+    "ed25519",
+    "signed-snapshot",
+    "security",
+    "xss-safe"
   ],
   "homepage": "https://github.com/zubaer-ahammed/zubaer-githubapi#readme",
   "bugs": {

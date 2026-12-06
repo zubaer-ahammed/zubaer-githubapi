@@ -4,9 +4,20 @@
 [![CI](https://github.com/zubaer-ahammed/zubaer-githubapi/actions/workflows/ci.yml/badge.svg)](https://github.com/zubaer-ahammed/zubaer-githubapi/actions/workflows/ci.yml)
 [![license](https://img.shields.io/npm/l/zubaer-githubapi.svg)](./LICENSE)
 
-Zero-dependency helper that returns **ready-to-render GitHub repo cards** for developer portfolios.
+Zero-dependency portfolio helper for GitHub repos — with **Ed25519-signed secure snapshots**.
 
-Built for personal sites that need “show my projects” without wiring up a full GitHub SDK.
+Show your projects on a personal site **without putting a GitHub token in the browser**, and **prove the card data was not tampered with** after you published it.
+
+## Why this instead of the usual repos helpers?
+
+Most competitors (`github-repositories`, `github-repos-search`, `gh-star-repos`, RepoWidget, Octokit wrappers) only fetch and list repos. Common gaps:
+
+| Gap in typical packages | What `zubaer-githubapi` does |
+| --- | --- |
+| Tokens often end up in frontend widgets | Token stays on server/CI; browsers only get a signed snapshot + public key |
+| CDN/cache JSON can be edited quietly | Ed25519 signature fails if stars, URLs, or text are altered |
+| Repo descriptions can carry HTML/XSS | Snapshot fields are sanitised for safe HTML rendering |
+| Errors can echo secrets | `GitHubApiError` redacts `ghp_` / `github_pat_` tokens |
 
 ## Install
 
@@ -14,57 +25,98 @@ Built for personal sites that need “show my projects” without wiring up a fu
 npm install zubaer-githubapi
 ```
 
-Requires **Node.js 18+** (uses native `fetch`).
+Requires **Node.js 18+** (native `fetch` + Web Crypto Ed25519).
 
-## Quick start
+## Killer feature: secure portfolio snapshots
+
+### 1. Server / CI (private key + optional token)
+
+```js
+import {
+  generatePortfolioKeyPair,
+  createSecureSnapshot,
+} from 'zubaer-githubapi';
+import { writeFileSync } from 'node:fs';
+
+// Run once; store privateKey in a secret manager. Publish publicKey with your site.
+const keys = await generatePortfolioKeyPair();
+
+const snapshot = await createSecureSnapshot('your-username', {
+  privateKey: keys.privateKey,
+  token: process.env.GITHUB_TOKEN, // optional, server-only
+  sort: 'stars',
+  limit: 6,
+  expiresInMs: 1000 * 60 * 60 * 24 * 7, // optional 7-day TTL
+});
+
+writeFileSync('portfolio.snapshot.json', JSON.stringify(snapshot));
+writeFileSync('portfolio.public-key.txt', keys.publicKey);
+```
+
+### 2. Static site / browser (public key only)
+
+```js
+import { verifySecureSnapshot } from 'zubaer-githubapi';
+
+const snapshot = await fetch('/portfolio.snapshot.json').then((r) => r.json());
+const publicKey = await fetch('/portfolio.public-key.txt').then((r) => r.text());
+
+const result = await verifySecureSnapshot(snapshot, publicKey);
+if (!result.ok) {
+  throw new Error(`Untrusted portfolio data: ${result.reason}`);
+}
+
+// Safe to render — strings are already HTML-sanitised
+for (const repo of result.snapshot.repos) {
+  console.log(repo.name, repo.stars, repo.description);
+}
+```
+
+**Security model**
+
+1. Fetch GitHub data where secrets belong (build job, server, Action).
+2. Sanitise strings for HTML.
+3. Sign the canonical JSON with Ed25519.
+4. Clients verify before render — no GitHub credential, tamper-evident cards, optional expiry.
+
+## Quick fetch (unsigned)
+
+Still available when you only need a live server-side list:
 
 ```js
 import { getRepos } from 'zubaer-githubapi';
 
-const repos = await getRepos('zubaer-ahammed');
-
-for (const repo of repos) {
-  console.log(`${repo.name} ★ ${repo.stars} — ${repo.description ?? ''}`);
-}
+const repos = await getRepos('zubaer-ahammed', { sort: 'stars', limit: 6 });
 ```
 
 CommonJS:
 
 ```js
 const { getRepos } = require('zubaer-githubapi');
-
-getRepos('zubaer-ahammed').then((repos) => {
-  console.log(repos.slice(0, 5));
-});
 ```
 
-## Portfolio example
+## Portfolio HTML tip
 
-Map the cards straight into your site markup:
+Prefer snapshot fields (already sanitised), or escape yourself:
 
 ```js
-import { getRepos } from 'zubaer-githubapi';
+import { getRepos, sanitizeForHtml } from 'zubaer-githubapi';
 
-const projects = await getRepos('your-username', {
-  sort: 'stars',
-  limit: 6,
-});
+const projects = await getRepos('your-username', { limit: 6 });
 
 const html = projects
   .map(
     (repo) => `
     <article>
-      <h3><a href="${repo.url}">${repo.name}</a></h3>
-      <p>${repo.description ?? ''}</p>
-      <p>${repo.language ?? 'Other'} · ★ ${repo.stars}</p>
-      ${repo.homepage ? `<a href="${repo.homepage}">Live site</a>` : ''}
+      <h3><a href="${sanitizeForHtml(repo.url)}">${sanitizeForHtml(repo.name)}</a></h3>
+      <p>${sanitizeForHtml(repo.description)}</p>
     </article>
   `,
   )
   .join('');
 ```
 
-Each card looks like:
+## Card shape
 
 ```ts
 {
@@ -84,78 +136,57 @@ Each card looks like:
 }
 ```
 
-## Options
+## `getRepos` options
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `token` | — | Optional GitHub PAT for higher rate limits |
+| `token` | — | Optional GitHub PAT for higher rate limits (**server-only**) |
 | `includeForks` | `false` | Include forked repositories |
 | `includeArchived` | `false` | Include archived repositories |
 | `sort` | `'stars'` | `'stars'` \| `'updated'` \| `'name'` |
 | `limit` | — | Cap results after filter/sort |
 | `perPage` | `100` | GitHub page size (1–100); all pages are fetched |
 
-```js
-const repos = await getRepos('octocat', {
-  token: process.env.GITHUB_TOKEN,
-  includeForks: false,
-  sort: 'updated',
-  limit: 10,
-});
-```
+## Secure snapshot API
+
+| Function | Role |
+| --- | --- |
+| `generatePortfolioKeyPair()` | Create Ed25519 public/private key pair |
+| `createSecureSnapshot(username, options)` | Fetch, sanitise, sign |
+| `verifySecureSnapshot(snapshot, publicKey, options?)` | Verify signature + expiry |
+| `sanitizeForHtml(text)` / `escapeHtml(text)` | XSS-safe helpers |
+| `redactSecrets(text)` | Redact GitHub tokens in strings |
+
+`createSecureSnapshot` accepts all `getRepos` options plus:
+
+- `privateKey` (required)
+- `expiresInMs` (optional TTL)
+
+`verifySecureSnapshot` can also take `maxAgeMs` / `now` for freshness checks.
 
 ## Rate limits
 
 - **Unauthenticated:** 60 requests/hour per IP
 - **With a token:** typically 5,000 requests/hour
 
-Pass `options.token` (a classic or fine-grained personal access token with public-repo read access) when you call this from a server or build step that runs often.
+Use tokens only in CI/server when creating snapshots — never in client bundles.
 
 ## Errors
 
-Failures throw `GitHubApiError` with a `code`:
-
-| Code | Meaning |
-| --- | --- |
-| `INVALID_INPUT` | Empty or invalid username |
-| `USER_NOT_FOUND` | GitHub returned 404 |
-| `RATE_LIMITED` | Primary rate limit hit |
-| `UNAUTHORIZED` | Bad or rejected token |
-| `BAD_RESPONSE` | Unexpected API response |
-| `NETWORK` | Request could not be completed |
-
-```js
-import { getRepos, GitHubApiError } from 'zubaer-githubapi';
-
-try {
-  await getRepos('someone');
-} catch (error) {
-  if (error instanceof GitHubApiError && error.code === 'RATE_LIMITED') {
-    console.error('Slow down or add a token');
-  }
-  throw error;
-}
-```
+Failures throw `GitHubApiError` with a `code` (`USER_NOT_FOUND`, `RATE_LIMITED`, `UNAUTHORIZED`, …). Messages redact GitHub PATs automatically.
 
 ## Migrating from v1
 
-v1 used callbacks and returned `{ name, description }` only:
-
 ```js
-// v1
-github.getRepos('user', function (repos) {
-  console.log(repos);
-});
-```
+// v1 callback
+github.getRepos('user', function (repos) { … });
 
-v2 is promise-based and returns richer portfolio cards:
-
-```js
-// v2
+// v2 promise + richer cards
 const repos = await getRepos('user');
-```
 
-v2 also paginates automatically, skips forks/archived repos by default, and ships TypeScript types.
+// v2 secure static portfolios
+const snapshot = await createSecureSnapshot('user', { privateKey });
+```
 
 ## Licence
 
