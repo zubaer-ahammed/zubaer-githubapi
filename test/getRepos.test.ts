@@ -124,6 +124,44 @@ describe('getRepos', () => {
     );
   });
 
+  it('filters by exclude, topics, and languages', async () => {
+    globalThis.fetch = mock.fn(async () =>
+      jsonResponse({
+        body: [
+          repo({
+            name: 'skip-me',
+            language: 'TypeScript',
+            topics: ['showcase'],
+            stargazers_count: 50,
+          }),
+          repo({
+            name: 'featured',
+            language: 'TypeScript',
+            topics: ['showcase', 'portfolio'],
+            stargazers_count: 20,
+          }),
+          repo({
+            name: 'python-tool',
+            language: 'Python',
+            topics: ['cli'],
+            stargazers_count: 10,
+          }),
+        ],
+      }),
+    );
+
+    const cards = await getRepos('demo', {
+      exclude: ['skip-me'],
+      topics: ['showcase'],
+      languages: ['typescript'],
+    });
+
+    assert.deepEqual(
+      cards.map((c) => c.name),
+      ['featured'],
+    );
+  });
+
   it('honours includeForks, includeArchived, sort, and limit', async () => {
     globalThis.fetch = mock.fn(async () =>
       jsonResponse({

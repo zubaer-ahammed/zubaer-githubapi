@@ -25,7 +25,34 @@ Most competitors (`github-repositories`, `github-repos-search`, `gh-star-repos`,
 npm install zubaer-githubapi
 ```
 
-Requires **Node.js 18+** (native `fetch` + Web Crypto Ed25519).
+Requires **Node.js 18+** (native `fetch` + Web Crypto / `node:crypto` Ed25519).
+
+## CLI (new in 2.0.1)
+
+Use it directly from CI or your terminal — no app wiring required:
+
+```bash
+# List portfolio-ready repos
+npx zubaer-githubapi list your-username --limit 6 --sort stars
+
+# Filter by topics / languages / exclusions
+npx zubaer-githubapi list your-username --topics showcase --languages TypeScript --exclude old-site
+
+# Create signing keys (private.key stays secret)
+npx zubaer-githubapi keygen --out-dir ./keys
+
+# Build a signed snapshot for a static site
+npx zubaer-githubapi snapshot your-username \
+  --private-key ./keys/private.key \
+  --out portfolio.snapshot.json \
+  --limit 6 \
+  --expires-days 7
+
+# Verify before deploy / in the browser build
+npx zubaer-githubapi verify portfolio.snapshot.json --public-key ./keys/public.key
+```
+
+Optional token: `--token` or `GITHUB_TOKEN`.
 
 ## Killer feature: secure portfolio snapshots
 
@@ -146,6 +173,9 @@ const html = projects
 | `sort` | `'stars'` | `'stars'` \| `'updated'` \| `'name'` |
 | `limit` | — | Cap results after filter/sort |
 | `perPage` | `100` | GitHub page size (1–100); all pages are fetched |
+| `exclude` | `[]` | Repo names to skip (case-insensitive) |
+| `topics` | `[]` | Keep repos that include at least one topic |
+| `languages` | `[]` | Keep matching languages (case-insensitive) |
 
 ## Secure snapshot API
 

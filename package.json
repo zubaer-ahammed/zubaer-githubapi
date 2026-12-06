@@ -1,7 +1,7 @@
 {
   "name": "zubaer-githubapi",
-  "version": "2.0.0",
-  "description": "Zero-dependency portfolio GitHub helper with Ed25519-signed secure snapshots — no browser tokens, tamper-proof repo cards.",
+  "version": "2.0.1",
+  "description": "Zero-dependency portfolio GitHub helper with Ed25519-signed secure snapshots and a CLI — no browser tokens, tamper-proof repo cards.",
   "keywords": [
     "github",
     "github-api",
@@ -12,7 +12,8 @@
     "ed25519",
     "signed-snapshot",
     "security",
-    "xss-safe"
+    "xss-safe",
+    "cli"
   ],
   "homepage": "https://github.com/zubaer-ahammed/zubaer-githubapi#readme",
   "bugs": {
@@ -28,6 +29,9 @@
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "zubaer-githubapi": "./bin/zubaer-githubapi.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -36,6 +40,7 @@
     }
   },
   "files": [
+    "bin",
     "dist",
     "README.md",
     "LICENSE"

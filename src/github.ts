@@ -184,6 +184,15 @@ function applyFiltersAndSort(
   const includeForks = options.includeForks === true;
   const includeArchived = options.includeArchived === true;
   const sort = options.sort ?? 'stars';
+  const exclude = new Set(
+    (options.exclude ?? []).map((name) => name.trim().toLowerCase()).filter(Boolean),
+  );
+  const topics = (options.topics ?? [])
+    .map((topic) => topic.trim().toLowerCase())
+    .filter(Boolean);
+  const languages = (options.languages ?? [])
+    .map((language) => language.trim().toLowerCase())
+    .filter(Boolean);
 
   let result = cards.filter((repo) => {
     if (!includeForks && repo.fork) {
@@ -191,6 +200,21 @@ function applyFiltersAndSort(
     }
     if (!includeArchived && repo.archived) {
       return false;
+    }
+    if (exclude.has(repo.name.toLowerCase())) {
+      return false;
+    }
+    if (topics.length > 0) {
+      const repoTopics = repo.topics.map((topic) => topic.toLowerCase());
+      if (!topics.some((topic) => repoTopics.includes(topic))) {
+        return false;
+      }
+    }
+    if (languages.length > 0) {
+      const language = (repo.language ?? '').toLowerCase();
+      if (!language || !languages.includes(language)) {
+        return false;
+      }
     }
     return true;
   });

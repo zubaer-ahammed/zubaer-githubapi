@@ -28,6 +28,12 @@ export type GetReposOptions = {
   limit?: number;
   /** GitHub page size (1–100). Default: 100. */
   perPage?: number;
+  /** Repository names to exclude (case-insensitive). */
+  exclude?: string[];
+  /** Keep repos that include at least one of these topics. */
+  topics?: string[];
+  /** Keep repos whose language matches any of these (case-insensitive). */
+  languages?: string[];
 };
 
 /** Minimal GitHub repository payload fields we map from. */
