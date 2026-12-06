@@ -7,6 +7,8 @@ export default defineConfig({
   sourcemap: true,
   clean: true,
   target: 'node18',
+  platform: 'node',
+  external: ['node:crypto'],
   outExtension({ format }) {
     return {
       js: format === 'cjs' ? '.cjs' : '.js',

@@ -1,3 +1,11 @@
+import {
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  sign as nodeSign,
+  verify as nodeVerify,
+  webcrypto,
+} from 'node:crypto';
 import { base64UrlToBytes, bytesToBase64Url } from './encoding.js';
 import { GitHubApiError } from './errors.js';
 
@@ -9,15 +17,13 @@ export type PortfolioKeyPair = {
   algorithm: 'Ed25519';
 };
 
-function getSubtle(): SubtleCrypto {
-  const subtle = globalThis.crypto?.subtle;
-  if (!subtle) {
-    throw new GitHubApiError(
-      'INVALID_INPUT',
-      'Web Crypto (crypto.subtle) is required for secure portfolio snapshots.',
-    );
-  }
-  return subtle;
+function isNodeRuntime(): boolean {
+  return typeof process !== 'undefined' && Boolean(process.versions?.node);
+}
+
+function getSubtle(): SubtleCrypto | null {
+  const subtle = globalThis.crypto?.subtle ?? webcrypto?.subtle ?? null;
+  return subtle ?? null;
 }
 
 /** Copy into a definite ArrayBuffer view for DOM lib BufferSource typing. */
@@ -28,15 +34,98 @@ function asBufferSource(bytes: Uint8Array): ArrayBuffer {
   ) as ArrayBuffer;
 }
 
-async function importPrivateKey(privateKey: string): Promise<CryptoKey> {
+function derFromBase64Url(value: string): Buffer {
+  return Buffer.from(base64UrlToBytes(value));
+}
+
+/** Generate an Ed25519 key pair for signing / verifying portfolio snapshots. */
+export async function generatePortfolioKeyPair(): Promise<PortfolioKeyPair> {
+  if (isNodeRuntime()) {
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    return {
+      privateKey: bytesToBase64Url(
+        new Uint8Array(privateKey.export({ type: 'pkcs8', format: 'der' })),
+      ),
+      publicKey: bytesToBase64Url(
+        new Uint8Array(publicKey.export({ type: 'spki', format: 'der' })),
+      ),
+      algorithm: 'Ed25519',
+    };
+  }
+
+  const subtle = getSubtle();
+  if (!subtle) {
+    throw new GitHubApiError(
+      'INVALID_INPUT',
+      'Web Crypto (crypto.subtle) is required for secure portfolio snapshots in browsers.',
+    );
+  }
+
+  const pair = await subtle.generateKey({ name: 'Ed25519' }, true, [
+    'sign',
+    'verify',
+  ]);
+
+  return {
+    privateKey: bytesToBase64Url(
+      new Uint8Array(await subtle.exportKey('pkcs8', pair.privateKey)),
+    ),
+    publicKey: bytesToBase64Url(
+      new Uint8Array(await subtle.exportKey('spki', pair.publicKey)),
+    ),
+    algorithm: 'Ed25519',
+  };
+}
+
+export async function signBytes(
+  privateKey: string,
+  data: Uint8Array,
+): Promise<string> {
+  const trimmed = privateKey?.trim();
+  if (!trimmed) {
+    throw new GitHubApiError('INVALID_INPUT', 'privateKey is required.');
+  }
+
+  if (isNodeRuntime()) {
+    try {
+      const key = createPrivateKey({
+        key: derFromBase64Url(trimmed),
+        format: 'der',
+        type: 'pkcs8',
+      });
+      const signature = nodeSign(null, Buffer.from(data), key);
+      return bytesToBase64Url(new Uint8Array(signature));
+    } catch (cause) {
+      throw new GitHubApiError(
+        'INVALID_INPUT',
+        'Invalid Ed25519 private key (expected base64url PKCS8).',
+        { cause },
+      );
+    }
+  }
+
+  const subtle = getSubtle();
+  if (!subtle) {
+    throw new GitHubApiError(
+      'INVALID_INPUT',
+      'Web Crypto (crypto.subtle) is required to sign snapshots in browsers.',
+    );
+  }
+
   try {
-    return await getSubtle().importKey(
+    const key = await subtle.importKey(
       'pkcs8',
-      asBufferSource(base64UrlToBytes(privateKey)),
+      asBufferSource(base64UrlToBytes(trimmed)),
       { name: 'Ed25519' },
       false,
       ['sign'],
     );
+    const signature = await subtle.sign(
+      { name: 'Ed25519' },
+      key,
+      asBufferSource(data),
+    );
+    return bytesToBase64Url(new Uint8Array(signature));
   } catch (cause) {
     throw new GitHubApiError(
       'INVALID_INPUT',
@@ -46,14 +135,59 @@ async function importPrivateKey(privateKey: string): Promise<CryptoKey> {
   }
 }
 
-async function importPublicKey(publicKey: string): Promise<CryptoKey> {
+export async function verifyBytes(
+  publicKey: string,
+  data: Uint8Array,
+  signature: string,
+): Promise<boolean> {
+  const trimmed = publicKey?.trim();
+  if (!trimmed) {
+    throw new GitHubApiError('INVALID_INPUT', 'publicKey is required.');
+  }
+
+  if (isNodeRuntime()) {
+    try {
+      const key = createPublicKey({
+        key: derFromBase64Url(trimmed),
+        format: 'der',
+        type: 'spki',
+      });
+      return nodeVerify(
+        null,
+        Buffer.from(data),
+        key,
+        Buffer.from(base64UrlToBytes(signature)),
+      );
+    } catch (cause) {
+      throw new GitHubApiError(
+        'INVALID_INPUT',
+        'Invalid Ed25519 public key (expected base64url SPKI).',
+        { cause },
+      );
+    }
+  }
+
+  const subtle = getSubtle();
+  if (!subtle) {
+    throw new GitHubApiError(
+      'INVALID_INPUT',
+      'Web Crypto (crypto.subtle) is required to verify snapshots in browsers.',
+    );
+  }
+
   try {
-    return await getSubtle().importKey(
+    const key = await subtle.importKey(
       'spki',
-      asBufferSource(base64UrlToBytes(publicKey)),
+      asBufferSource(base64UrlToBytes(trimmed)),
       { name: 'Ed25519' },
       false,
       ['verify'],
+    );
+    return subtle.verify(
+      { name: 'Ed25519' },
+      key,
+      asBufferSource(base64UrlToBytes(signature)),
+      asBufferSource(data),
     );
   } catch (cause) {
     throw new GitHubApiError(
@@ -62,52 +196,4 @@ async function importPublicKey(publicKey: string): Promise<CryptoKey> {
       { cause },
     );
   }
-}
-
-/** Generate an Ed25519 key pair for signing / verifying portfolio snapshots. */
-export async function generatePortfolioKeyPair(): Promise<PortfolioKeyPair> {
-  const pair = await getSubtle().generateKey({ name: 'Ed25519' }, true, [
-    'sign',
-    'verify',
-  ]);
-
-  const privateKey = bytesToBase64Url(
-    new Uint8Array(await getSubtle().exportKey('pkcs8', pair.privateKey)),
-  );
-  const publicKey = bytesToBase64Url(
-    new Uint8Array(await getSubtle().exportKey('spki', pair.publicKey)),
-  );
-
-  return {
-    privateKey,
-    publicKey,
-    algorithm: 'Ed25519',
-  };
-}
-
-export async function signBytes(
-  privateKey: string,
-  data: Uint8Array,
-): Promise<string> {
-  const key = await importPrivateKey(privateKey);
-  const signature = await getSubtle().sign(
-    { name: 'Ed25519' },
-    key,
-    asBufferSource(data),
-  );
-  return bytesToBase64Url(new Uint8Array(signature));
-}
-
-export async function verifyBytes(
-  publicKey: string,
-  data: Uint8Array,
-  signature: string,
-): Promise<boolean> {
-  const key = await importPublicKey(publicKey);
-  return getSubtle().verify(
-    { name: 'Ed25519' },
-    key,
-    asBufferSource(base64UrlToBytes(signature)),
-    asBufferSource(data),
-  );
 }
